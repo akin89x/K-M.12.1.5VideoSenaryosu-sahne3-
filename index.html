@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lityum İyon Pil - Termal Direnç ve İyon Göç Modeli</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      background: radial-gradient(circle at center, #111827 0%, #06090e 100%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: #c9d1d9;
+      user-select: none;
+      overflow-x: hidden;
+    }
+
+    /* OYNATMA / BAŞLATMA OVERLAY EKRANI */
+    #start-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 9, 14, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      border-radius: 24px;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    #start-overlay.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .start-btn {
+      padding: 16px 36px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #ffffff;
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(249, 115, 22, 0.4);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .start-btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 14px 30px rgba(249, 115, 22, 0.6);
+    }
+
+    .start-hint {
+      margin-top: 14px;
+      font-size: 13px;
+      color: #9ca3af;
+    }
+
+    /* İKİYE BÖLÜNMÜŞ ANA PANEL */
+    .viewport {
+      position: relative;
+      background: #0b0f15;
+      border-radius: 24px;
+      box-shadow: 
+        0 25px 60px rgba(0, 0, 0, 0.9),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08),
+        0 0 100px rgba(17, 24, 39, 0.6);
+      border: 1px solid #1f2937;
+      width: 1260px;
+      height: 680px;
+      display: flex;
+      flex-direction: row;
+      overflow: hidden;
+    }
+
+    /* SOL PANEL: GERÇEKÇİ ÇÖL VE ISI ORTAMI */
+    .left-panel {
+      position: relative;
+      width: 340px;
+      height: 100%;
+      border-right: 2px solid rgba(220, 90, 40, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #1a0802;
+    }
+
+    .desert-svg-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Yavaşça yükselen optik ısı serabı */
+    .heat-haze-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(0deg, rgba(255, 90, 0, 0.22) 0%, rgba(255, 140, 0, 0.08) 50%, transparent 100%);
+      mix-blend-mode: screen;
+      pointer-events: none;
+      z-index: 2;
+      animation: hazeDrift 4.5s ease-in-out infinite alternate;
+    }
+
+    @keyframes hazeDrift {
+      0% { opacity: 0.55; transform: scaleY(1); }
+      100% { opacity: 0.9; transform: scaleY(1.08); }
+    }
+
+    .panel-badge {
+      position: absolute;
+      top: 22px;
+      background: rgba(20, 8, 4, 0.75);
+      border: 1px solid rgba(255, 130, 40, 0.45);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: #ffa657;
+      text-transform: uppercase;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+      z-index: 10;
+    }
+
+    /* TERMOMETRE & BAROMETRE */
+    #module-thermometer {
+      position: relative;
+      background: rgba(18, 9, 5, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(240, 110, 45, 0.5);
+      border-radius: 20px;
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 146px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 80, 0, 0.3);
+      z-index: 10;
+      margin-top: 25px;
+    }
+
+    .thermo-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: #ffaa75;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+
+    .thermo-bar-container {
+      width: 20px;
+      height: 220px;
+      background: #090403;
+      border-radius: 12px;
+      position: relative;
+      border: 1.5px solid #4a1c0d;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.95);
+      margin-top: 4px;
+    }
+
+    .thermo-bar-fill {
+      width: 100%;
+      height: 40%;
+      background: linear-gradient(to top, #d29922 0%, #f0883e 55%, #f85149 100%);
+      border-radius: 8px;
+      box-shadow: 0 0 14px rgba(248, 81, 73, 0.85);
+      transition: height 0.15s linear;
+    }
+
+    .thermo-bulb {
+      width: 32px;
+      height: 32px;
+      background: radial-gradient(circle at 35% 35%, #ff8f5a, #b82a00);
+      border-radius: 50%;
+      margin-top: -8px;
+      border: 3px solid #140502;
+      box-shadow: 0 0 16px rgba(248, 81, 73, 0.85);
+    }
+
+    .thermo-display {
+      margin-top: 14px;
+      font-family: "Courier New", Courier, monospace;
+      font-size: 23px;
+      font-weight: 900;
+      color: #ff7b72;
+      letter-spacing: 1px;
+      text-shadow: 0 0 12px rgba(255, 123, 114, 0.7);
+    }
+
+    /* SAĞ PANEL: PİL HÜCRESİ ALANI */
+    .right-panel {
+      position: relative;
+      width: 920px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: radial-gradient(circle at center, #101620 0%, #080c12 100%);
+    }
+
+    #battery-svg {
+      display: block;
+      overflow: visible;
+      position: relative;
+      z-index: 2;
+    }
+
+    .electrode-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+    }
+
+    .sub-label {
+      font-size: 11px;
+      font-weight: 500;
+      fill: #8b949e;
+    }
+
+    .meter-display {
+      font-family: "Courier New", monospace;
+      font-size: 20px;
+      font-weight: bold;
+      fill: #39d353;
+      transition: fill 0.3s ease;
+    }
+
+    #scenario-status-banner {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1), transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 10;
+    }
+
+    #scenario-status-banner.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .banner-text {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, #f87171, #fbbf24);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 2px 10px rgba(248, 113, 113, 0.4));
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HARİCİ SES DOSYASI -->
+  <audio id="bg-audio" src="sahne3ses.wav" preload="auto"></audio>
+
+  <div class="viewport">
+
+    <!-- BAŞLATMA OVERLAY -->
+    <div id="start-overlay">
+      <button class="start-btn" id="start-btn">SİMÜLASYONU BAŞLAT</button>
+      <div class="start-hint">Ses ve animasyonun eşzamanlı çalışması için tıklayın</div>
+    </div>
+
+    <!-- SOL TARAF: ÇÖL ORTAMI VE BAROMETRE -->
+    <div class="left-panel">
+      <!-- Gerçekçi SVG Çöl Çizimi -->
+      <svg class="desert-svg-bg" viewBox="0 0 340 680" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="desertSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4a1506" />
+            <stop offset="45%" stop-color="#a03f15" />
+            <stop offset="75%" stop-color="#d46b28" />
+            <stop offset="100%" stop-color="#f5a25d" />
+          </linearGradient>
+
+          <radialGradient id="desertSun" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+            <stop offset="25%" stop-color="#fff099" stop-opacity="0.9" />
+            <stop offset="60%" stop-color="#ff7a18" stop-opacity="0.4" />
+            <stop offset="100%" stop-color="#ff4500" stop-opacity="0" />
+          </radialGradient>
+
+          <linearGradient id="duneBack" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#b6501c" />
+            <stop offset="100%" stop-color="#732709" />
+          </linearGradient>
+
+          <linearGradient id="duneMid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#d66827" />
+            <stop offset="60%" stop-color="#9a360f" />
+            <stop offset="100%" stop-color="#551a05" />
+          </linearGradient>
+
+          <linearGradient id="duneFront" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#692006" />
+            <stop offset="40%" stop-color="#c8591f" />
+            <stop offset="100%" stop-color="#4a1403" />
+          </linearGradient>
+        </defs>
+
+        <rect x="0" y="0" width="340" height="680" fill="url(#desertSky)" />
+        <circle cx="170" cy="145" r="95" fill="url(#desertSun)" />
+        <circle cx="170" cy="145" r="32" fill="#fffbe6" opacity="0.95" />
+        <path d="M -20,440 Q 60,370 170,410 T 360,380 L 360,680 L -20,680 Z" fill="url(#duneBack)" opacity="0.85" />
+        <path d="M -20,510 Q 110,450 210,490 T 360,460 L 360,680 L -20,680 Z" fill="url(#duneMid)" />
+        <path d="M -20,575 Q 90,530 220,580 T 360,555 L 360,680 L -20,680 Z" fill="url(#duneFront)" />
+      </svg>
+
+      <div id="heat-haze" class="heat-haze-overlay"></div>
+      <div class="panel-badge">Çöl Sıcaklığı Ortamı</div>
+
+      <div id="module-thermometer">
+        <div class="thermo-title">ORTAM SICAKLIĞI</div>
+        <div class="thermo-bar-container">
+          <div id="thermo-fill" class="thermo-bar-fill"></div>
+        </div>
+        <div class="thermo-bulb"></div>
+        <div id="thermo-display" class="thermo-display">35.0°C</div>
+      </div>
+    </div>
+
+    <!-- SAĞ TARAF: PİL VE ELEKTROT YAPISI -->
+    <div class="right-panel">
+
+      <svg id="battery-svg" width="860" height="520" viewBox="0 0 860 520">
+        <defs>
+          <filter id="shadow-casing" x="-10%" y="-10%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000" flood-opacity="0.75" />
+          </filter>
+
+          <filter id="layer-depth" x="-10%" y="-10%" width="120%" height="130%">
+            <feDropShadow dx="0" dy="5" stdDeviation="4" flood-color="#000" flood-opacity="0.5" />
+          </filter>
+
+          <filter id="wire-shadow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="6" stdDeviation="4" flood-color="#000" flood-opacity="0.6" />
+          </filter>
+
+          <filter id="glow-yellow-3d" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
+            <feColorMatrix in="blur" type="matrix" values="1 0 0 0 1   0 0.85 0 0 0.7   0 0 0 0 0  0 0 0 1.2 0" result="coloredBlur"/>
+            <feMerge>
+              <feMergeNode in="coloredBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <filter id="glow-green-3d" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="3.0" result="blur" />
+            <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0   0 1 0 0 0.9   0 0 0 0 0.4  0 0 0 1.3 0" result="coloredBlur"/>
+            <feMerge>
+              <feMergeNode in="coloredBlur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <linearGradient id="liquid-deep" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.12" />
+            <stop offset="20%" stop-color="#0ea5e9" stop-opacity="0.18" />
+            <stop offset="70%" stop-color="#0284c7" stop-opacity="0.25" />
+            <stop offset="100%" stop-color="#0369a1" stop-opacity="0.38" />
+          </linearGradient>
+
+          <linearGradient id="liquid-surface-glow" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.05" />
+            <stop offset="30%" stop-color="#7dd3fc" stop-opacity="0.65" />
+            <stop offset="70%" stop-color="#bae6fd" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.05" />
+          </linearGradient>
+
+          <radialGradient id="liquid-caustic" cx="50%" cy="40%" r="60%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.15" />
+            <stop offset="60%" stop-color="#0284c7" stop-opacity="0.05" />
+            <stop offset="100%" stop-color="#0369a1" stop-opacity="0" />
+          </radialGradient>
+
+          <radialGradient id="ion-sphere-3d" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+            <stop offset="25%" stop-color="#7bfb9d" stop-opacity="0.85" />
+            <stop offset="60%" stop-color="#00e65b" stop-opacity="0.65" />
+            <stop offset="88%" stop-color="#008a34" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#003d15" stop-opacity="0.95" />
+          </radialGradient>
+
+          <radialGradient id="electron-sphere-3d" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+            <stop offset="25%" stop-color="#fff275" stop-opacity="0.85" />
+            <stop offset="60%" stop-color="#ffb703" stop-opacity="0.65" />
+            <stop offset="88%" stop-color="#d48b00" stop-opacity="0.85" />
+            <stop offset="100%" stop-color="#5c3800" stop-opacity="0.95" />
+          </radialGradient>
+
+          <linearGradient id="glass-body" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="rgba(255, 255, 255, 0.08)" />
+            <stop offset="10%" stop-color="rgba(20, 30, 45, 0.4)" />
+            <stop offset="85%" stop-color="rgba(10, 16, 26, 0.7)" />
+            <stop offset="100%" stop-color="rgba(255, 255, 255, 0.04)" />
+          </linearGradient>
+
+          <linearGradient id="glass-bevel" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="rgba(255, 255, 255, 0.4)" />
+            <stop offset="30%" stop-color="rgba(100, 160, 255, 0.15)" />
+            <stop offset="70%" stop-color="rgba(30, 50, 70, 0.3)" />
+            <stop offset="100%" stop-color="rgba(255, 255, 255, 0.2)" />
+          </linearGradient>
+
+          <linearGradient id="glass-specular" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="rgba(255,255,255,0)" />
+            <stop offset="45%" stop-color="rgba(255,255,255,0.08)" />
+            <stop offset="50%" stop-color="rgba(255,255,255,0.25)" />
+            <stop offset="55%" stop-color="rgba(255,255,255,0.08)" />
+            <stop offset="100%" stop-color="rgba(255,255,255,0)" />
+          </linearGradient>
+
+          <linearGradient id="copper-metallic" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#7c3710" />
+            <stop offset="25%" stop-color="#b85d19" />
+            <stop offset="60%" stop-color="#e88e4c" />
+            <stop offset="85%" stop-color="#c96a24" />
+            <stop offset="100%" stop-color="#5a2408" />
+          </linearGradient>
+
+          <linearGradient id="aluminum-metallic" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#475569" />
+            <stop offset="25%" stop-color="#94a3b8" />
+            <stop offset="60%" stop-color="#f1f5f9" />
+            <stop offset="85%" stop-color="#cbd5e1" />
+            <stop offset="100%" stop-color="#334155" />
+          </linearGradient>
+
+          <linearGradient id="wire-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#ffb37c" />
+            <stop offset="40%" stop-color="#c86729" />
+            <stop offset="80%" stop-color="#73320c" />
+            <stop offset="100%" stop-color="#3d1704" />
+          </linearGradient>
+
+          <pattern id="graphite-hex-3d" width="28" height="48" patternUnits="userSpaceOnUse">
+            <path d="M 14,0 L 28,8 L 28,24 L 14,32 L 0,24 L 0,8 Z 
+                     M 14,32 L 28,40 L 28,56 L 14,64 L 0,56 L 0,40 Z" 
+                  fill="#181e26" stroke="#2d3748" stroke-width="1.2" />
+            <path d="M 0,24 L 14,32 M 28,24 L 14,32" stroke="#4a5568" stroke-width="0.8" />
+          </pattern>
+
+          <pattern id="metal-oxide-3d" width="30" height="30" patternUnits="userSpaceOnUse">
+            <rect width="30" height="30" fill="#2d0a2f" />
+            <polygon points="0,15 15,0 30,15 15,30" fill="#4a124e" stroke="#6a1b9a" stroke-width="1.2" />
+            <polygon points="15,0 30,15 15,15" fill="#7b1fa2" opacity="0.6" />
+            <circle cx="15" cy="15" r="3.5" fill="#e1bee7" />
+          </pattern>
+
+          <linearGradient id="voltmeter-case" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#2d333b" />
+            <stop offset="50%" stop-color="#1c2128" />
+            <stop offset="100%" stop-color="#0d1117" />
+          </linearGradient>
+        </defs>
+
+        <ellipse cx="430" cy="495" rx="390" ry="20" fill="#000000" opacity="0.6" />
+        <rect x="50" y="160" width="760" height="330" rx="16" fill="url(#glass-body)" filter="url(#shadow-casing)" />
+
+        <g id="electrolyte-liquid-chamber">
+          <rect x="54" y="172" width="752" height="314" rx="12" fill="url(#liquid-deep)" />
+          <ellipse cx="430" cy="330" rx="350" ry="140" fill="url(#liquid-caustic)" />
+          <rect x="54" y="440" width="752" height="46" rx="8" fill="rgba(3, 105, 161, 0.22)" />
+          <line x1="56" y1="173" x2="804" y2="173" stroke="url(#liquid-surface-glow)" stroke-width="2.5" stroke-linecap="round" />
+          <ellipse cx="430" cy="173" rx="280" ry="2" fill="rgba(255, 255, 255, 0.45)" />
+        </g>
+
+        <!-- ANOT -->
+        <g id="anode-assembly">
+          <g id="anode-bushing">
+            <ellipse cx="80" cy="162" rx="16" ry="6" fill="#c96a24" />
+            <rect x="68" y="140" width="24" height="22" fill="url(#copper-metallic)" />
+            <ellipse cx="80" cy="140" rx="12" ry="5" fill="#f0883e" />
+          </g>
+
+          <rect x="66" y="170" width="8" height="310" rx="2" fill="#5a2408" />
+          <rect x="74" y="170" width="18" height="310" rx="3" fill="url(#copper-metallic)" />
+          <line x1="76" y1="172" x2="76" y2="478" stroke="rgba(255, 255, 255, 0.3)" stroke-width="1" />
+
+          <g id="anode-layers" filter="url(#layer-depth)">
+            <g transform="translate(100, 185)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#graphite-hex-3d)" stroke="#374151" stroke-width="1" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(255, 255, 255, 0.18)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#0f141a" opacity="0.8" />
+            </g>
+            <g transform="translate(100, 247)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#graphite-hex-3d)" stroke="#374151" stroke-width="1" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(255, 255, 255, 0.18)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#0f141a" opacity="0.8" />
+            </g>
+            <g transform="translate(100, 309)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#graphite-hex-3d)" stroke="#374151" stroke-width="1" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(255, 255, 255, 0.18)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#0f141a" opacity="0.8" />
+            </g>
+            <g transform="translate(100, 371)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#graphite-hex-3d)" stroke="#374151" stroke-width="1" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(255, 255, 255, 0.18)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#0f141a" opacity="0.8" />
+            </g>
+          </g>
+
+          <g transform="translate(115, 442)">
+            <rect x="0" y="0" width="160" height="38" rx="8" fill="rgba(15, 23, 42, 0.85)" stroke="#1d4ed8" stroke-width="1" />
+            <text x="80" y="18" text-anchor="middle" fill="#60a5fa" class="electrode-title">ANOT (-)</text>
+            <text x="80" y="31" text-anchor="middle" class="sub-label">Grafit / Karbon Yapı</text>
+          </g>
+        </g>
+
+        <!-- KATOT -->
+        <g id="cathode-assembly">
+          <g id="cathode-bushing">
+            <ellipse cx="780" cy="162" rx="16" ry="6" fill="#94a3b8" />
+            <rect x="768" y="140" width="24" height="22" fill="url(#aluminum-metallic)" />
+            <ellipse cx="780" cy="140" rx="12" ry="5" fill="#f1f5f9" />
+          </g>
+
+          <rect x="768" y="170" width="18" height="310" rx="3" fill="url(#aluminum-metallic)" />
+          <rect x="786" y="170" width="6" height="310" rx="2" fill="#334155" />
+          <line x1="770" y1="172" x2="770" y2="478" stroke="rgba(255, 255, 255, 0.7)" stroke-width="1" />
+
+          <g id="cathode-layers" filter="url(#layer-depth)">
+            <g transform="translate(570, 185)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#metal-oxide-3d)" stroke="#7e22ce" stroke-width="1.2" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(233, 213, 255, 0.4)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#1b061c" opacity="0.8" />
+            </g>
+            <g transform="translate(570, 247)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#metal-oxide-3d)" stroke="#7e22ce" stroke-width="1.2" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(233, 213, 255, 0.4)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#1b061c" opacity="0.8" />
+            </g>
+            <g transform="translate(570, 309)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#metal-oxide-3d)" stroke="#7e22ce" stroke-width="1.2" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(233, 213, 255, 0.4)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#1b061c" opacity="0.8" />
+            </g>
+            <g transform="translate(570, 371)">
+              <rect x="0" y="0" width="190" height="52" rx="5" fill="url(#metal-oxide-3d)" stroke="#7e22ce" stroke-width="1.2" />
+              <line x1="2" y1="2" x2="188" y2="2" stroke="rgba(233, 213, 255, 0.4)" stroke-width="1.5" />
+              <rect x="0" y="47" width="190" height="5" rx="2" fill="#1b061c" opacity="0.8" />
+            </g>
+          </g>
+
+          <g transform="translate(585, 442)">
+            <rect x="0" y="0" width="160" height="38" rx="8" fill="rgba(15, 23, 42, 0.85)" stroke="#7e22ce" stroke-width="1" />
+            <text x="80" y="18" text-anchor="middle" fill="#c084fc" class="electrode-title">KATOT (+)</text>
+            <text x="80" y="31" text-anchor="middle" class="sub-label">Metal Oksit Kristali (LiCoO₂)</text>
+          </g>
+        </g>
+
+        <rect x="50" y="160" width="760" height="330" rx="16" fill="none" stroke="url(#glass-bevel)" stroke-width="3" />
+        <path d="M 50,220 L 220,160 L 320,160 L 50,270 Z" fill="url(#glass-specular)" opacity="0.6" />
+        <path d="M 450,490 L 810,340 L 810,390 L 550,490 Z" fill="url(#glass-specular)" opacity="0.3" />
+
+        <!-- İYON KATMANI -->
+        <g id="layer-ions"></g>
+
+        <!-- İLETKEN TEL -->
+        <path d="M 80,180 V 70 H 780 V 180" fill="none" stroke="#000000" stroke-width="8" stroke-linecap="round" opacity="0.4" filter="url(#wire-shadow)" />
+        <path id="wire-path" d="M 80,180 V 70 H 780 V 180" fill="none" stroke="url(#wire-gradient)" stroke-width="5" stroke-linecap="round" />
+        <path d="M 80,180 V 70 H 780 V 180" fill="none" stroke="rgba(255, 255, 255, 0.4)" stroke-width="1.5" stroke-linecap="round" />
+
+        <circle cx="80" cy="180" r="7" fill="#f0883e" stroke="#7c3710" stroke-width="2" />
+        <circle cx="780" cy="180" r="7" fill="#cbd5e1" stroke="#475569" stroke-width="2" />
+
+        <!-- ELEKTRON KATMANI -->
+        <g id="layer-electrons"></g>
+
+        <!-- VOLTMETRE ÜNİTESİ -->
+        <g id="voltmeter-unit" transform="translate(355, 30)">
+          <rect x="-2" y="2" width="154" height="82" rx="12" fill="#000000" opacity="0.5" />
+          <rect x="0" y="0" width="150" height="80" rx="10" fill="url(#voltmeter-case)" stroke="#484f58" stroke-width="2" />
+          <rect x="2" y="2" width="146" height="76" rx="8" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1" />
+
+          <circle cx="9" cy="9" r="2.5" fill="#8b949e" stroke="#161b22" stroke-width="1" />
+          <circle cx="141" cy="9" r="2.5" fill="#8b949e" stroke="#161b22" stroke-width="1" />
+          <circle cx="9" cy="71" r="2.5" fill="#8b949e" stroke="#161b22" stroke-width="1" />
+          <circle cx="141" cy="71" r="2.5" fill="#8b949e" stroke="#161b22" stroke-width="1" />
+
+          <rect x="16" y="14" width="118" height="42" rx="5" fill="#030712" stroke="#1e293b" stroke-width="2" />
+          <path d="M 18,16 L 90,16 L 60,54 L 18,54 Z" fill="rgba(255, 255, 255, 0.04)" />
+
+          <text id="voltmeter-display" x="75" y="42" text-anchor="middle" class="meter-display"></text>
+          <text x="75" y="69" text-anchor="middle" fill="#8b949e" font-size="9" font-weight="700" letter-spacing="2">VOLTMETER</text>
+        </g>
+      </svg>
+
+      <div id="scenario-status-banner">
+        <span class="banner-text">Le Chatelier ilkesi → Sıcaklık Artışı = Potansiyel düşüşü</span>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    const SimulationController = {
+      elements: {
+        thermoFill: document.getElementById("thermo-fill"),
+        thermoDisplay: document.getElementById("thermo-display"),
+        voltmeterDisplay: document.getElementById("voltmeter-display"),
+        statusBanner: document.getElementById("scenario-status-banner"),
+        wirePath: document.getElementById("wire-path"),
+        layerIons: document.getElementById("layer-ions"),
+        layerElectrons: document.getElementById("layer-electrons"),
+        heatHaze: document.getElementById("heat-haze"),
+        audio: document.getElementById("bg-audio"),
+        startOverlay: document.getElementById("start-overlay"),
+        startBtn: document.getElementById("start-btn")
+      },
+
+      bounds: {
+        anodeX: { min: 106, max: 284 },
+        cathodeX: { min: 576, max: 754 },
+        layersY: [211, 273, 335, 397]
+      },
+
+      state: {
+        wireLength: 0,
+        electrons: [],
+        baseElectronSpeed: 0.0075,
+        ions: [],
+        temperature: 35.0,
+        stumbleFactor: 0.0,
+        animating: false, // Kullanıcı tıklayana kadar animasyon başlamaz
+        rafId: null,
+        audioStarted: false
+      },
+
+      init() {
+        this.state.wireLength = this.elements.wirePath.getTotalLength();
+        this._loop = this._loop.bind(this);
+
+        // Başlat butonuna basıldığında
+        this.elements.startBtn.addEventListener("click", () => {
+          this.startSimulation();
+        });
+      },
+
+      startSimulation() {
+        // Overlay'i gizle
+        this.elements.startOverlay.classList.add("hidden");
+        this.state.animating = true;
+        this.state.rafId = requestAnimationFrame(this._loop);
+
+        // KRONOLOJİK SÜREÇLERİ BAŞLAT
+        this.runChronology();
+      },
+
+      playAudio() {
+        if (this.elements.audio) {
+          // Güvenli Oynatma Denemesi
+          const playPromise = this.elements.audio.play();
+          if (playPromise !== undefined) {
+            playPromise.then(() => {
+              this.state.audioStarted = true;
+            }).catch(error => {
+              console.warn("Ses otomatik başlatılamadı:", error);
+            });
+          }
+        }
+      },
+
+      stopAudio() {
+        if (this.elements.audio) {
+          try {
+            this.elements.audio.pause();
+            this.elements.audio.currentTime = 0;
+          } catch(e) {
+            console.error("Ses durdurulurken hata:", e);
+          }
+        }
+      },
+
+      showStatusBanner(show = true) {
+        this.elements.statusBanner.classList.toggle("visible", show);
+      },
+
+      setTemperature(celsius) {
+        this.state.temperature = celsius;
+        this.elements.thermoDisplay.textContent = `${Number(celsius).toFixed(1)}°C`;
+        const percent = 40 + ((celsius - 35) / 10) * 58;
+        this.elements.thermoFill.style.height = `${Math.min(98, Math.max(10, percent))}%`;
+      },
+
+      setVoltage(val, progress = 0) {
+        if (!val && val !== 0) {
+          this.elements.voltmeterDisplay.textContent = "";
+        } else {
+          this.elements.voltmeterDisplay.textContent = `${Number(val).toFixed(2)} V`;
+          
+          const r = Math.round(57 + (234 - 57) * progress);
+          const g = Math.round(211 + (179 - 211) * progress);
+          const b = Math.round(83 + (8 - 83) * progress);
+          this.elements.voltmeterDisplay.style.fill = `rgb(${r}, ${g}, ${b})`;
+          this.elements.voltmeterDisplay.style.filter = `drop-shadow(0 0 10px rgba(${r}, ${g}, ${b}, 0.6))`;
+        }
+      },
+
+      /* ELEKTRONLARIN KURULUMU */
+      setElectronDensity(count) {
+        this.elements.layerElectrons.innerHTML = "";
+        this.state.electrons = [];
+
+        for (let i = 0; i < count; i++) {
+          const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          circle.setAttribute("r", "8");
+          circle.setAttribute("fill", "url(#electron-sphere-3d)");
+          circle.setAttribute("filter", "url(#glow-yellow-3d)");
+          circle.setAttribute("stroke", "rgba(255, 235, 59, 0.65)");
+          circle.setAttribute("stroke-width", "0.8");
+
+          const highlight = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+          highlight.setAttribute("cx", "-2.6");
+          highlight.setAttribute("cy", "-2.6");
+          highlight.setAttribute("rx", "2.8");
+          highlight.setAttribute("ry", "1.8");
+          highlight.setAttribute("fill", "#ffffff");
+          highlight.setAttribute("opacity", "0.85");
+          highlight.setAttribute("transform", "rotate(-35, -2.6, -2.6)");
+
+          const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          text.textContent = "e⁻";
+          text.setAttribute("text-anchor", "middle");
+          text.setAttribute("dy", "3.6");
+          text.setAttribute("fill", "#2b1c00");
+          text.setAttribute("font-size", "9.5px");
+          text.setAttribute("font-weight", "900");
+          text.setAttribute("font-family", "Arial, sans-serif");
+
+          g.appendChild(circle);
+          g.appendChild(highlight);
+          g.appendChild(text);
+          this.elements.layerElectrons.appendChild(g);
+
+          this.state.electrons.push({
+            node: g,
+            progress: i / count
+          });
+        }
+        this._renderElectrons();
+      },
+
+      /* LİTYUM İYONLARI DAĞILIMI */
+      spawnIonsDistribution(anodeCount = 130) {
+        this.elements.layerIons.innerHTML = "";
+        this.state.ions = [];
+
+        const createIon = (x, y, side) => {
+          const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          circle.setAttribute("r", "7.2");
+          circle.setAttribute("fill", "url(#ion-sphere-3d)");
+          circle.setAttribute("filter", "url(#glow-green-3d)");
+          circle.setAttribute("stroke", "rgba(105, 255, 160, 0.75)");
+          circle.setAttribute("stroke-width", "0.6");
+
+          const highlight = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+          highlight.setAttribute("cx", "-2.2");
+          highlight.setAttribute("cy", "-2.2");
+          highlight.setAttribute("rx", "2.4");
+          highlight.setAttribute("ry", "1.4");
+          highlight.setAttribute("fill", "#ffffff");
+          highlight.setAttribute("opacity", "0.9");
+          highlight.setAttribute("transform", "rotate(-35, -2.2, -2.2)");
+
+          const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          text.textContent = "Li⁺";
+          text.setAttribute("text-anchor", "middle");
+          text.setAttribute("dy", "3.2");
+          text.setAttribute("fill", "#02240b");
+          text.setAttribute("font-size", "7.5px");
+          text.setAttribute("font-weight", "900");
+          text.setAttribute("font-family", "Arial, sans-serif");
+
+          g.appendChild(circle);
+          g.appendChild(highlight);
+          g.appendChild(text);
+          this.elements.layerIons.appendChild(g);
+
+          return {
+            node: g,
+            x: x,
+            y: y,
+            baseY: y,
+            side: side,
+            migrating: false,
+            phase: Math.random() * Math.PI * 2
+          };
+        };
+
+        for (let i = 0; i < anodeCount; i++) {
+          const y = this.bounds.layersY[i % this.bounds.layersY.length] + (Math.random() * 20 - 10);
+          const x = this.bounds.anodeX.min + Math.random() * (this.bounds.anodeX.max - this.bounds.anodeX.min);
+          this.state.ions.push(createIon(x, y, "anode"));
+        }
+
+        this._renderIons();
+      },
+
+      migrateIonsGradual(count = 130, totalTargetTimeMs = 27000) {
+        const eligible = this.state.ions.filter(ion => ion.side === "anode" && !ion.migrating);
+        const toMigrate = eligible.slice(0, count);
+
+        const dispatchWindow = 28000;
+        const initialDuration = 2200; 
+        const finalDuration = initialDuration * 4;
+
+        toMigrate.forEach((ion, index) => {
+          const dispatchRatio = index / (count - 1);
+          const startDelay = dispatchWindow * dispatchRatio + (Math.random() * 120 - 60);
+
+          setTimeout(() => {
+            if (!this.state.animating) return;
+            ion.migrating = true;
+            const startX = ion.x;
+            const startY = ion.y;
+
+            const targetX = this.bounds.cathodeX.min + Math.random() * (this.bounds.cathodeX.max - this.bounds.cathodeX.min);
+            const targetLayer = this.bounds.layersY[Math.floor(Math.random() * this.bounds.layersY.length)];
+            const targetY = targetLayer + (Math.random() * 20 - 10);
+
+            const slowdownCurve = Math.pow(dispatchRatio, 2);
+            const baseDuration = initialDuration + (finalDuration - initialDuration) * slowdownCurve;
+            const thisDuration = baseDuration + (Math.random() * 200 - 100);
+
+            const startTime = performance.now();
+
+            const step = (now) => {
+              if (!this.state.animating) return;
+              const elapsed = now - startTime;
+              const t = Math.min(elapsed / thisDuration, 1);
+
+              const ease = 1.6 * t - 0.6 * Math.pow(t, 3);
+              const stumble = this.state.stumbleFactor;
+              const bounceBack = Math.sin(t * Math.PI * 4) * (42 * stumble);
+              const smoothWaveY = Math.sin(t * Math.PI * 3) * (18 * stumble);
+
+              ion.x = startX + (targetX - startX) * ease - Math.max(0, bounceBack);
+              ion.y = startY + (targetY - startY) * ease + smoothWaveY;
+
+              if (t < 1) {
+                requestAnimationFrame(step);
+              } else {
+                ion.x = targetX;
+                ion.y = targetY;
+                ion.side = "cathode";
+                ion.baseY = targetY;
+                ion.migrating = false;
+              }
+            };
+            requestAnimationFrame(step);
+          }, Math.max(0, startDelay));
+        });
+      },
+
+      /* 30. SANİYEDE TÜM NESNELERİN VE SESİN TAM DURMASI */
+      freezeAll() {
+        this.state.animating = false;
+        if (this.state.rafId) {
+          cancelAnimationFrame(this.state.rafId);
+        }
+        if (this.elements.heatHaze) {
+          this.elements.heatHaze.style.animationPlayState = "paused";
+        }
+        this.stopAudio();
+      },
+
+      _renderElectrons() {
+        this.state.electrons.forEach(e => {
+          const pt = this.elements.wirePath.getPointAtLength(e.progress * this.state.wireLength);
+          e.node.setAttribute("transform", `translate(${pt.x}, ${pt.y})`);
+        });
+      },
+
+      _renderIons() {
+        this.state.ions.forEach(ion => {
+          ion.node.setAttribute("transform", `translate(${ion.x}, ${ion.y})`);
+        });
+      },
+
+      _loop() {
+        if (!this.state.animating) return;
+
+        if (this.state.electrons.length > 0) {
+          const stumble = this.state.stumbleFactor;
+          const time = Date.now() * 0.003;
+
+          this.state.electrons.forEach((e, idx) => {
+            const flowIrregularity = Math.sin(time + idx * 0.8) * (0.0028 * stumble);
+            const netSpeed = Math.max(0.0003, this.state.baseElectronSpeed * (1 - stumble * 0.65) + flowIrregularity);
+            
+            e.progress += netSpeed;
+            if (e.progress > 1) e.progress = 0;
+            if (e.progress < 0) e.progress = 1;
+          });
+          this._renderElectrons();
+        }
+
+        this.state.ions.forEach(ion => {
+          if (!ion.migrating) {
+            ion.phase += 0.02;
+            ion.y = ion.baseY + Math.sin(ion.phase) * 1.2;
+          }
+        });
+        this._renderIons();
+
+        this.state.rafId = requestAnimationFrame(this._loop);
+      },
+
+      runChronology() {
+        // 1. Saniye (1000ms): Ses başlar, simülasyon elemanları aktifleşir
+        setTimeout(() => {
+          this.playAudio();
+          this.spawnIonsDistribution(130);
+          this.setVoltage(3.70, 0);
+          this.setTemperature(35.0);
+          this.showStatusBanner(true);
+          this.setElectronDensity(16);
+          this.migrateIonsGradual(130, 28000);
+        }, 1000);
+
+        // 2. Saniye (2000ms): Sıcaklık tırmanışı devreye girer
+        setTimeout(() => {
+          this.setElectronDensity(16);
+          this.migrateIonsGradual(130, 27000);
+
+          const startTime = performance.now();
+          const durationMs = 27000;
+
+          const thermalInterval = setInterval(() => {
+            const elapsed = performance.now() - startTime;
+            const progress = Math.min(elapsed / durationMs, 1);
+
+            const currentTemp = 35.0 + (45.0 - 35.0) * progress;
+            this.setTemperature(currentTemp);
+
+            this.state.stumbleFactor = progress;
+
+            const currentVoltage = 3.70 - (3.70 - 3.55) * progress;
+            this.setVoltage(currentVoltage, progress);
+
+            if (progress >= 1) {
+              clearInterval(thermalInterval);
+            }
+          }, 40);
+
+        }, 2000);
+
+        // 29. Saniye (29000ms)
+        setTimeout(() => {
+          this.setTemperature(45.0);
+          this.setVoltage(3.55, 1);
+        }, 29000);
+
+        // 30. Saniye (30000ms): HER ŞEY DURUR
+        setTimeout(() => {
+          this.freezeAll();
+        }, 30000);
+      }
+    };
+
+    // Controller'ı başlat
+    SimulationController.init();
+  </script>
+</body>
+</html>
